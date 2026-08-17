@@ -189,8 +189,7 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
-// ========== GAME STATE ==========
-let gameState = 'menu'; // menu | playing | dead
+let gameState = 'menu';
 let player, particles, stars, particlesEaten, startTime, score, boostCooldown;
 let mouse = { x: W/2, y: H/2, down: false };
 let highScore = parseInt(localStorage.getItem('voidSurgeBest') || '0');
@@ -205,13 +204,12 @@ const COLORS = {
   bg: '#050510'
 };
 
-// ========== ENTITIES ==========
 class Particle {
   constructor(x, y, r, type = 'enemy') {
     this.x = x;
     this.y = y;
     this.r = r;
-    this.type = type; // player | enemy | star
+    this.type = type;
     this.vx = (Math.random() - 0.5) * 1.2;
     this.vy = (Math.random() - 0.5) * 1.2;
     this.hue = Math.random() * 360;
@@ -222,8 +220,6 @@ class Particle {
     this.x += this.vx * dt * 60;
     this.y += this.vy * dt * 60;
     this.pulse += dt * 3;
-
-    // soft wrap
     if (this.x < -this.r) this.x = W + this.r;
     if (this.x > W + this.r) this.x = -this.r;
     if (this.y < -this.r) this.y = H + this.r;
@@ -232,8 +228,246 @@ class Particle {
   draw() {
     const pulseScale = 1 + Math.sin(this.pulse) * 0.06;
     const r = this.r * pulseScale;
-
-    // glow
     const grd = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, r * 2.2);
     if (this.type === 'player') {
-      grd.addColorStop
+      grd.addColorStop(0, 'rgba(0,240,255,0.9)');
+      grd.addColorStop(0.4, 'rgba(0,240,255,0.35)');
+      grd.addColorStop(1, 'rgba(0,240,255,0)');
+    } else if (this.type === 'star') {
+      grd.addColorStop(0, 'rgba(255,100,255,0.95)');
+      grd.addColorStop(0.5, 'rgba(255,100,255,0.3)');
+      grd.addColorStop(1, 'rgba(255,100,255,0)');
+    } else {
+      const col = this.r < player.r * 0.85 ? COLORS.small :
+                  this.r < player.r * 1.15 ? COLORS.medium : COLORS.large;
+      grd.addColorStop(0, col);
+      grd.addColorStop(0.5, col + '55');
+      grd.addColorStop(1, 'transparent');
+    }
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, r * 2.2, 0, Math.PI * 2);
+    ctx.fillStyle = grd;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = this.type === 'player' ? COLORS.player :
+                     this.type === 'star' ? COLORS.star :
+                     (this.r < player.r * 0.85 ? COLORS.small :
+                      this.r < player.r * 1.15 ? COLORS.medium : COLORS.large);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(this.x - r * 0.25, this.y - r * 0.25, r * 0.35, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fill();
+  }
+}
+
+function initGame() {
+  player = new Particle(W/2, H/2, 18, 'player');
+  player.vx = 0;
+  player.vy = 0;
+  particles = [];
+  stars = [];
+  particlesEaten = 0;
+  startTime = performance.now();
+  score = 0;
+  boostCooldown = 0;
+  for (let i = 0; i < 35; i++) spawnParticle();
+  for (let i = 0; i < 4; i++) spawnStar();
+}
+
+function spawnParticle() {
+  const margin = 80;
+  let x, y, dist;
+  do {
+    x = Math.random() * W;
+    y = Math.random() * H;
+    dist = Math.hypot(x - player.x, y - player.y);
+  } while (dist < 120);
+  const roll = Math.random();
+  let r;
+  if (roll < 0.55) r = 6 + Math.random() * 10;
+  else if (roll < 0.85) r = 14 + Math.random() * 16;
+  else r = player.r * (1.1 + Math.random() * 1.4);
+  particles.push(new Particle(x, y, r));
+}
+
+function spawnStar() {
+  const x = Math.random() * W;
+  const y = Math.random() * H;
+  const s = new Particle(x, y, 9, 'star');
+  s.vx *= 0.4;
+  s.vy *= 0.4;
+  stars.push(s);
+}
+
+function updateMouse(e) {
+  const rect = canvas.getBoundingClientRect();
+  if (e.touches) {
+    mouse.x = e.touches[0].clientX - rect.left;
+    mouse.y = e.touches[0].clientY - rect.top;
+  } else {
+    mouse.x = e.clientX - rect.left;
+    mouse.y = e.clientY - rect.top;
+  }
+}
+window.addEventListener('mousemove', updateMouse);
+window.addEventListener('touchmove', e => { e.preventDefault(); updateMouse(e); }, { passive: false });
+window.addEventListener('mousedown', () => mouse.down = true);
+window.addEventListener('mouseup', () => mouse.down = false);
+window.addEventListener('touchstart', e => { mouse.down = true; updateMouse(e); });
+window.addEventListener('touchend', () => mouse.down = false);
+
+let lastTime = performance.now();
+function loop(now) {
+  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+  if (gameState === 'playing') {
+    update(dt);
+  }
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+function update(dt) {
+  const dx = mouse.x - player.x;
+  const dy = mouse.y - player.y;
+  const dist = Math.hypot(dx, dy) || 1;
+  const speed = 2.8 + Math.min(player.r * 0.02, 1.5);
+  player.vx = (dx / dist) * speed;
+  player.vy = (dy / dist) * speed;
+  if (mouse.down && boostCooldown <= 0) {
+    player.vx *= 2.4;
+    player.vy *= 2.4;
+    boostCooldown = 0.9;
+    if (player.r > 14) {
+      player.r *= 0.97;
+      player.mass = Math.PI * player.r * player.r;
+    }
+  }
+  if (boostCooldown > 0) boostCooldown -= dt;
+  player.update(dt);
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    const pdx = player.x - p.x;
+    const pdy = player.y - p.y;
+    const pd = Math.hypot(pdx, pdy);
+    if (pd < 280) {
+      if (p.r < player.r * 0.9) {
+        p.vx += (pdx / pd) * 0.04;
+        p.vy += (pdy / pd) * 0.04;
+      } else if (p.r > player.r * 1.1) {
+        p.vx += (pdx / pd) * 0.025;
+        p.vy += (pdy / pd) * 0.025;
+      }
+    }
+    p.vx *= 0.992;
+    p.vy *= 0.992;
+    p.update(dt);
+    if (pd < player.r + p.r - 4) {
+      if (player.r > p.r * 1.05) {
+        player.r = Math.sqrt(player.r * player.r + p.r * p.r * 0.85);
+        player.mass = Math.PI * player.r * player.r;
+        particlesEaten++;
+        particles.splice(i, 1);
+        spawnParticle();
+      } else if (p.r > player.r * 1.05) {
+        die();
+        return;
+      }
+    }
+  }
+  for (let i = stars.length - 1; i >= 0; i--) {
+    const s = stars[i];
+    s.update(dt);
+    const sd = Math.hypot(player.x - s.x, player.y - s.y);
+    if (sd < player.r + s.r) {
+      player.r *= 1.12;
+      player.mass = Math.PI * player.r * player.r;
+      boostCooldown = -0.4;
+      stars.splice(i, 1);
+      setTimeout(spawnStar, 3000 + Math.random() * 4000);
+    }
+  }
+  while (particles.length < 32 + Math.floor(player.r / 8)) {
+    spawnParticle();
+  }
+  const elapsed = (performance.now() - startTime) / 1000;
+  score = Math.floor(player.mass * 0.4 + particlesEaten * 12 + elapsed * 3);
+  document.getElementById('massDisplay').textContent = Math.floor(player.r);
+  document.getElementById('timeDisplay').textContent = Math.floor(elapsed);
+}
+
+function die() {
+  gameState = 'dead';
+  const elapsed = Math.floor((performance.now() - startTime) / 1000);
+  if (score > highScore) {
+    highScore = score;
+    localStorage.setItem('voidSurgeBest', highScore);
+    document.getElementById('bestDisplay').textContent = highScore;
+  }
+  document.getElementById('finalStats').innerHTML =
+    `Mass reached: <strong>${Math.floor(player.r)}</strong><br>` +
+    `Particles absorbed: <strong>${particlesEaten}</strong><br>` +
+    `Survived: <strong>${elapsed}s</strong><br>` +
+    `Score: <strong>${score}</strong>` +
+    (score >= highScore ? `<br><span style="color:#ff64ff">NEW BEST!</span>` : '');
+  document.getElementById('gameOverScreen').style.display = 'flex';
+}
+
+function draw() {
+  ctx.fillStyle = COLORS.bg;
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(100,120,255,0.07)';
+  for (let i = 0; i < 60; i++) {
+    const x = (i * 97 + Date.now() * 0.01) % W;
+    const y = (i * 53) % H;
+    ctx.beginPath();
+    ctx.arc(x, y, 1.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (gameState === 'playing' || gameState === 'dead') {
+    for (const p of particles) p.draw();
+    for (const s of stars) s.draw();
+    if (player) player.draw();
+    if (boostCooldown <= 0 && gameState === 'playing') {
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, player.r + 8, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(0,240,255,0.35)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+  }
+}
+
+document.getElementById('startBtn').addEventListener('click', startGame);
+document.getElementById('retryBtn').addEventListener('click', startGame);
+
+function startGame() {
+  document.getElementById('startScreen').style.display = 'none';
+  document.getElementById('gameOverScreen').style.display = 'none';
+  initGame();
+  gameState = 'playing';
+}
+
+document.getElementById('shareBtn').addEventListener('click', () => {
+  const text = `I scored ${score} in Void Surge\nMass: ${Math.floor(player.r)} · Absorbed ${particlesEaten} particles\nCan you beat me?`;
+  navigator.clipboard.writeText(text).then(() => {
+    showToast('Score copied!');
+  }).catch(() => {
+    showToast('Score: ' + score);
+  });
+});
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+document.body.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+</script>
+</body>
+</html>
