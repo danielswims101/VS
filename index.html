@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Void Surge</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #050510;
+    color: #e0e0ff;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+    touch-action: none;
+    user-select: none;
+  }
+  #gameCanvas {
+    display: block;
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%;
+    height: 100%;
+  }
+  #ui {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 10;
+  }
+  #scoreBoard {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    font-size: 18px;
+    font-weight: 600;
+    text-shadow: 0 0 10px #00f0ff;
+    background: rgba(0,0,30,0.55);
+    padding: 10px 16px;
+    border-radius: 12px;
+    border: 1px solid rgba(0,240,255,0.25);
+  }
+  #scoreBoard span { color: #00f0ff; }
+  #highScore {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    font-size: 15px;
+    background: rgba(0,0,30,0.55);
+    padding: 8px 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(255,100,255,0.25);
+  }
+  #highScore span { color: #ff64ff; }
+  #startScreen, #gameOverScreen {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(5,5,16,0.92);
+    pointer-events: auto;
+    z-index: 20;
+    text-align: center;
+    padding: 20px;
+  }
+  #startScreen h1, #gameOverScreen h1 {
+    font-size: clamp(2.4rem, 8vw, 4rem);
+    font-weight: 800;
+    background: linear-gradient(135deg, #00f0ff, #ff64ff, #00f0ff);
+    background-size: 200% 200%;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: gradientShift 4s ease infinite;
+    margin-bottom: 8px;
+    letter-spacing: -1px;
+  }
+  @keyframes gradientShift {
+    0% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+  }
+  .subtitle {
+    font-size: 1.1rem;
+    opacity: 0.75;
+    margin-bottom: 28px;
+    max-width: 360px;
+    line-height: 1.4;
+  }
+  .btn {
+    pointer-events: auto;
+    background: linear-gradient(135deg, #00c8ff, #ff48ff);
+    color: #050510;
+    border: none;
+    padding: 16px 42px;
+    font-size: 1.15rem;
+    font-weight: 700;
+    border-radius: 50px;
+    cursor: pointer;
+    box-shadow: 0 0 30px rgba(0,200,255,0.4);
+    transition: transform 0.15s, box-shadow 0.15s;
+    margin: 8px;
+  }
+  .btn:hover, .btn:active {
+    transform: scale(1.05);
+    box-shadow: 0 0 45px rgba(0,200,255,0.7);
+  }
+  .btn.secondary {
+    background: transparent;
+    color: #00f0ff;
+    border: 2px solid #00f0ff;
+    box-shadow: none;
+  }
+  #finalStats {
+    font-size: 1.25rem;
+    margin: 18px 0 28px;
+    line-height: 1.6;
+  }
+  #finalStats strong { color: #00f0ff; }
+  .controls-hint {
+    margin-top: 32px;
+    font-size: 0.9rem;
+    opacity: 0.6;
+  }
+  #shareBtn {
+    margin-top: 12px;
+  }
+  #toast {
+    position: absolute;
+    bottom: 30px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0,240,255,0.15);
+    border: 1px solid #00f0ff;
+    color: #00f0ff;
+    padding: 10px 20px;
+    border-radius: 30px;
+    font-size: 0.95rem;
+    opacity: 0;
+    transition: opacity 0.3s;
+    pointer-events: none;
+    z-index: 30;
+  }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+<div id="ui">
+  <div id="scoreBoard">Mass: <span id="massDisplay">10</span> · Time: <span id="timeDisplay">0</span>s</div>
+  <div id="highScore">Best: <span id="bestDisplay">0</span></div>
+</div>
+
+<div id="startScreen">
+  <h1>VOID SURGE</h1>
+  <p class="subtitle">Absorb the small. Fear the large.<br>Grow. Survive. Dominate the void.</p>
+  <button class="btn" id="startBtn">PLAY</button>
+  <p class="controls-hint">Move with mouse or finger · Click/tap to boost</p>
+</div>
+
+<div id="gameOverScreen" style="display:none;">
+  <h1>CONSUMED</h1>
+  <div id="finalStats"></div>
+  <button class="btn" id="retryBtn">PLAY AGAIN</button>
+  <button class="btn secondary" id="shareBtn">SHARE SCORE</button>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+let W, H, dpr;
+
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ========== GAME STATE ==========
+let gameState = 'menu'; // menu | playing | dead
+let player, particles, stars, particlesEaten, startTime, score, boostCooldown;
+let mouse = { x: W/2, y: H/2, down: false };
+let highScore = parseInt(localStorage.getItem('voidSurgeBest') || '0');
+document.getElementById('bestDisplay').textContent = highScore;
+
+const COLORS = {
+  player: '#00f0ff',
+  small: '#7aff9e',
+  medium: '#ffcc00',
+  large: '#ff4d6d',
+  star: '#ff64ff',
+  bg: '#050510'
+};
+
+// ========== ENTITIES ==========
+class Particle {
+  constructor(x, y, r, type = 'enemy') {
+    this.x = x;
+    this.y = y;
+    this.r = r;
+    this.type = type; // player | enemy | star
+    this.vx = (Math.random() - 0.5) * 1.2;
+    this.vy = (Math.random() - 0.5) * 1.2;
+    this.hue = Math.random() * 360;
+    this.pulse = Math.random() * Math.PI * 2;
+    this.mass = Math.PI * r * r;
+  }
+  update(dt) {
+    this.x += this.vx * dt * 60;
+    this.y += this.vy * dt * 60;
+    this.pulse += dt * 3;
+
+    // soft wrap
+    if (this.x < -this.r) this.x = W + this.r;
+    if (this.x > W + this.r) this.x = -this.r;
+    if (this.y < -this.r) this.y = H + this.r;
+    if (this.y > H + this.r) this.y = -this.r;
+  }
+  draw() {
+    const pulseScale = 1 + Math.sin(this.pulse) * 0.06;
+    const r = this.r * pulseScale;
+
+    // glow
+    const grd = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, r * 2.2);
+    if (this.type === 'player') {
+      grd.addColorStop
