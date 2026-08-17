@@ -30,7 +30,8 @@ body{background:#030308;color:#e8e8ff;font-family:system-ui,-apple-system,sans-s
 .hint{margin-top:28px;font-size:.88rem;opacity:.55}
 #toast{position:absolute;bottom:36px;left:50%;transform:translateX(-50%);background:rgba(0,220,255,.12);border:1px solid #00e5ff;color:#00e5ff;padding:9px 18px;border-radius:28px;font-size:.92rem;opacity:0;transition:opacity .3s;pointer-events:none;z-index:30}
 #toast.show{opacity:1}
-#dead{display:none}
+#dead{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(2,2,10,.94);pointer-events:auto;z-index:20;text-align:center;padding:24px}
+#dead h1{font-size:clamp(2.6rem,9vw,4.4rem);font-weight:900;background:linear-gradient(120deg,#00e5ff,#ff4dff,#00e5ff);background-size:200% 200%;-webkit-background-clip:text;-webkit-text-fill-color:transparent;animation:gshift 5s ease infinite;margin-bottom:6px;letter-spacing:-1.5px}
 </style>
 </head>
 <body>
@@ -52,7 +53,7 @@ body{background:#030308;color:#e8e8ff;font-family:system-ui,-apple-system,sans-s
   <button class="btn" id="go">ENTER THE VOID</button>
   <p class="hint">Move · Click/Tap to boost · Survive</p>
 </div>
-<div id="overlay" id="dead">
+<div id="dead" style="display:none">
   <h1>CONSUMED</h1>
   <div id="stats"></div>
   <button class="btn" id="retry">AGAIN</button>
